@@ -2,15 +2,15 @@ package camera.stream.write;
 
 import camera.stream.write.file.IVideoWriterFactory;
 
-public class CameraStreamWritingFactory implements ICameraStreamWritingFactory {
-    private final ICameraStreamWritingStrategy cameraStreamWritingStrategy;
+public class CameraStreamWriterFactory implements ICameraStreamWriterFactory {
+    private final ICameraStreamWriterStrategy cameraStreamWriterStrategy;
     private final IVideoWriterFactory videoWriterFactory;
 
-    public CameraStreamWritingFactory(
-            ICameraStreamWritingStrategy cameraStreamWritingStrategy,
+    public CameraStreamWriterFactory(
+            ICameraStreamWriterStrategy cameraStreamWriterStrategy,
             IVideoWriterFactory videoWriterFactory
     ) {
-        if (cameraStreamWritingStrategy == null) {
+        if (cameraStreamWriterStrategy == null) {
             throw new IllegalArgumentException("Camera stream writing strategy must not be null.");
         }
 
@@ -18,7 +18,7 @@ public class CameraStreamWritingFactory implements ICameraStreamWritingFactory {
             throw new IllegalArgumentException("Video writer factory must not be null.");
         }
 
-        this.cameraStreamWritingStrategy = cameraStreamWritingStrategy;
+        this.cameraStreamWriterStrategy = cameraStreamWriterStrategy;
         this.videoWriterFactory = videoWriterFactory;
     }
 
@@ -28,6 +28,6 @@ public class CameraStreamWritingFactory implements ICameraStreamWritingFactory {
             throw new IllegalArgumentException("Stream writer context must not be null.");
         }
 
-        return new CameraStreamWriter(context, cameraStreamWritingStrategy, videoWriterFactory);
+        return new CameraStreamWriter(context, cameraStreamWriterStrategy, videoWriterFactory);
     }
 }

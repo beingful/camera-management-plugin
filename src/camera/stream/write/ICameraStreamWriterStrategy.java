@@ -1,5 +1,5 @@
 package camera.stream.write;
 
-public interface ICameraStreamWritingStrategy {
+public interface ICameraStreamWriterStrategy {
     boolean refreshWritingSession();
 }

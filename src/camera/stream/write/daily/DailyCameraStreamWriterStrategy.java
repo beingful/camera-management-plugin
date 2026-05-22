@@ -1,14 +1,14 @@
 package camera.stream.write.daily;
 
-import camera.stream.write.ICameraStreamWritingStrategy;
+import camera.stream.write.ICameraStreamWriterStrategy;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
-public class DailyCameraStreamWritingStrategy implements ICameraStreamWritingStrategy {
+public class DailyCameraStreamWriterStrategy implements ICameraStreamWriterStrategy {
     private LocalDateTime currentBound;
 
-    public DailyCameraStreamWritingStrategy() {
+    public DailyCameraStreamWriterStrategy() {
         this.currentBound = LocalDateTime.MIN;
     }
 

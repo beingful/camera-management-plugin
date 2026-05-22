@@ -7,7 +7,7 @@ import org.opencv.videoio.VideoWriter;
 
 public class CameraStreamWriter implements ICameraStreamWriter {
     private final CameraStreamWriterContext context;
-    private final ICameraStreamWritingStrategy writingStrategy;
+    private final ICameraStreamWriterStrategy writingStrategy;
     private final IVideoWriterFactory videoWriterFactory;
     private VideoWriter videoWriter;
     private volatile boolean isRecording;
@@ -15,7 +15,7 @@ public class CameraStreamWriter implements ICameraStreamWriter {
 
     public CameraStreamWriter(
             CameraStreamWriterContext context,
-            ICameraStreamWritingStrategy writingStrategy,
+            ICameraStreamWriterStrategy writingStrategy,
             IVideoWriterFactory videoWriterFactory
     ) {
         if (context == null) {

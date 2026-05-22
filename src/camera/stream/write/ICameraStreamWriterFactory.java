@@ -1,5 +1,5 @@
 package camera.stream.write;
 
-public interface ICameraStreamWritingFactory {
+public interface ICameraStreamWriterFactory {
     ICameraStreamWriter create(CameraStreamWriterContext context);
 }

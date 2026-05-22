@@ -2,7 +2,7 @@ package camera.stream.services;
 
 import camera.Camera;
 import camera.stream.write.CameraStreamWriterContext;
-import camera.stream.write.CameraStreamWritingFactory;
+import camera.stream.write.CameraStreamWriterFactory;
 import camera.stream.write.ICameraStreamWriter;
 import camera.stream.write.file.VideoWriterContext;
 import org.opencv.core.Mat;
@@ -12,15 +12,15 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 public class CameraRecord implements ICameraRecord {
-    private final CameraStreamWritingFactory cameraStreamWritingFactory;
+    private final CameraStreamWriterFactory cameraStreamWriterFactory;
     private final Map<Integer, ICameraStreamWriter> streamWriters = new ConcurrentHashMap<>();
 
-    public CameraRecord(CameraStreamWritingFactory cameraStreamWritingFactory) {
-        if (cameraStreamWritingFactory == null) {
+    public CameraRecord(CameraStreamWriterFactory cameraStreamWriterFactory) {
+        if (cameraStreamWriterFactory == null) {
             throw new IllegalArgumentException("Camera stream writing factory must not be null.");
         }
 
-        this.cameraStreamWritingFactory = cameraStreamWritingFactory;
+        this.cameraStreamWriterFactory = cameraStreamWriterFactory;
     }
 
     @Override
@@ -31,7 +31,7 @@ public class CameraRecord implements ICameraRecord {
 
         int cameraId = camera.identity().id();
 
-        ICameraStreamWriter streamWriter = cameraStreamWritingFactory.create(new CameraStreamWriterContext(
+        ICameraStreamWriter streamWriter = cameraStreamWriterFactory.create(new CameraStreamWriterContext(
                 new VideoWriterContext(camera.localStorage(), camera.frame()),
                 frameSupplier
         ));
