@@ -1,0 +1,16 @@
+localStorage:
+  path: "/Users/hanna/IdeaProjects/camera-management-plugin/records"
+  fileExtension: ".mp4"
+cameras:
+  - identity:
+      id: 1
+      name: "laptop"
+    connection:
+      url: "rtsp://localhost:8554/laptop"
+    frame:
+      rate: 30
+      width: 1280
+      height: 720
+    streamingSettings:
+      streamingServiceCode: 1900
+      encoding: "MJPG"

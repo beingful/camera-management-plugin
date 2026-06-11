@@ -1,55 +1,77 @@
 package camera.stream.read;
 
-import camera.CameraConnection;
+import camera.models.Connection;
 
-import nu.pattern.OpenCV;
+import camera.models.StreamingSettings;
+import camera.transport.CameraFrameBus;
+import camera.validation.ValidationSupport;
 import org.opencv.core.Mat;
 import org.opencv.videoio.VideoCapture;
-import org.opencv.videoio.Videoio;
 
-public class CameraStreamReader implements ICmeraStreamReader {
-    static {
-        OpenCV.loadLocally();
-    }
+public class CameraStreamReader {
+    private final String name;
+    private final Connection connection;
+    private final StreamingSettings streamingSettings;
+    private final CameraFrameBus<Mat> cameraFrameBus;
 
-    private final CameraConnection connection;
-    private VideoCapture videoCapture;
+    private volatile boolean reading;
+    private Thread readingThread;
 
-    public CameraStreamReader(CameraConnection connection) {
-        if (connection == null) {
-            throw new IllegalArgumentException("Camera connection must not be null.");
-        }
+    public CameraStreamReader(
+            String name,
+            Connection connection,
+            StreamingSettings streamingSettings,
+            CameraFrameBus<Mat> cameraFrameBus) {
+        ValidationSupport.validateNotBlank("Stream reader name", name);
+        ValidationSupport.validateRequired("Camera connection", connection);
+        ValidationSupport.validateRequired("Camera streaming settings", streamingSettings);
+        ValidationSupport.validateRequired("Camera frame bus", cameraFrameBus);
 
+        this.name = name;
         this.connection = connection;
+        this.streamingSettings = streamingSettings;
+        this.cameraFrameBus = cameraFrameBus;
     }
 
-    @Override
-    public void start() {
-        if (videoCapture != null && videoCapture.isOpened()) {
+    public synchronized void start() {
+        if (readingThread != null) {
             return;
         }
 
-        videoCapture = new VideoCapture(connection.url(), Videoio.CAP_GSTREAMER);
+        reading = true;
+        readingThread = new Thread(this::read, name);
+        readingThread.setDaemon(true);
+        readingThread.start();
     }
 
-    @Override
-    public void stop() {
-        if (videoCapture == null) {
-            return;
-        }
+    public synchronized void stop() {
+        Thread thread = readingThread;
+        readingThread = null;
+        reading = false;
 
-        videoCapture.release();
-        videoCapture = null;
+        if (thread != null) {
+            thread.interrupt();
+        }
     }
 
-    @Override
-    public Mat read() {
-        Mat frame = new Mat();
+    private void read() {
+        VideoCapture videoCapture = new VideoCapture(
+                connection.url, streamingSettings.streamingServiceCode);
 
-        if (videoCapture != null && videoCapture.isOpened()) {
-            videoCapture.read(frame);
+        try {
+            while (reading && !Thread.currentThread().isInterrupted()) {
+                Mat frame = new Mat();
+
+                if (videoCapture.isOpened() && videoCapture.read(frame)) {
+                    cameraFrameBus.publish(frame);
+                }
+                else {
+                    frame.release();
+                }
+            }
         }
-
-        return frame;
+        finally {
+            videoCapture.release();
+        }
     }
 }

@@ -1,97 +1,62 @@
 package camera.stream.write;
 
-import camera.stream.write.file.IVideoWriterFactory;
-
+import camera.transport.CameraFrameQueue;
+import camera.recording.video.file.VideoFileWriter;
+import camera.validation.ValidationSupport;
 import org.opencv.core.Mat;
-import org.opencv.videoio.VideoWriter;
 
-public class CameraStreamWriter implements ICameraStreamWriter {
-    private final CameraStreamWriterContext context;
-    private final ICameraStreamWriterStrategy writingStrategy;
-    private final IVideoWriterFactory videoWriterFactory;
-    private VideoWriter videoWriter;
-    private volatile boolean isRecording;
+public class CameraStreamWriter {
+    private final String name;
+    private final CameraFrameQueue<Mat> cameraFrameQueue;
+    private final VideoFileWriter videoFileWriter;
     private Thread recordingThread;
 
     public CameraStreamWriter(
-            CameraStreamWriterContext context,
-            ICameraStreamWriterStrategy writingStrategy,
-            IVideoWriterFactory videoWriterFactory
+            String name,
+            CameraFrameQueue<Mat> cameraFrameQueue,
+            VideoFileWriter videoFileWriter
     ) {
-        if (context == null) {
-            throw new IllegalArgumentException("Stream writer context must not be null.");
-        }
+        ValidationSupport.validateNotBlank("Stream writer name", name);
+        ValidationSupport.validateRequired("Camera frame queue", cameraFrameQueue);
+        ValidationSupport.validateRequired("Video file writer", videoFileWriter);
 
-        if (writingStrategy == null) {
-            throw new IllegalArgumentException("Writing strategy must not be null.");
-        }
-
-        if (videoWriterFactory == null) {
-            throw new IllegalArgumentException("Video writer factory must not be null.");
-        }
-
-        this.context = context;
-        this.writingStrategy = writingStrategy;
-        this.videoWriterFactory = videoWriterFactory;
+        this.name = name;
+        this.cameraFrameQueue = cameraFrameQueue;
+        this.videoFileWriter = videoFileWriter;
     }
 
-    @Override
     public void start() {
-        if (isRecording) {
-            return;
-        }
+        if (recordingThread == null) {
+            recordingThread = new Thread(this::record, name);
 
-        isRecording = true;
-        recordingThread = new Thread(this::record, "camera-stream-writer");
-        recordingThread.start();
+            videoFileWriter.start();
+            recordingThread.start();
+        }
     }
 
-    @Override
-    public void stop() {
-        isRecording = false;
+    public synchronized void stop() {
+        Thread thread = recordingThread;
+        recordingThread = null;
 
-        if (recordingThread == null) {
-            return;
+        if (thread != null) {
+            thread.interrupt();
         }
 
-        recordingThread.interrupt();
-        recordingThread = null;
+        videoFileWriter.stop();
     }
 
     protected void record() {
-        long frameIntervalMillis = 1_000L / context.videoWriterContext().frame().rate();
-
         try {
-            while (isRecording) {
-                if (writingStrategy.refreshWritingSession()) {
-                    releaseVideoWriter();
-                    videoWriter = videoWriterFactory.create(context.videoWriterContext());
-                }
+            while (!Thread.currentThread().isInterrupted()) {
+                Mat mat = cameraFrameQueue.dequeue();
 
-                Mat mat = context.frameSupplier().get();
-
-                if (videoWriter != null && mat != null && !mat.empty()) {
-                    videoWriter.write(mat);
-                }
-
-                try {
-                    Thread.sleep(frameIntervalMillis);
-                } catch (InterruptedException exception) {
-                    Thread.currentThread().interrupt();
-                    return;
+                if (mat != null) {
+                    videoFileWriter.write(mat);
                 }
             }
-        } finally {
-            releaseVideoWriter();
         }
-    }
-
-    private void releaseVideoWriter() {
-        if (videoWriter == null) {
-            return;
+        catch (Exception _) {
+            stop();
         }
-
-        videoWriter.release();
-        videoWriter = null;
     }
 }

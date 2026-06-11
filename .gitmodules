@@ -1,0 +1,3 @@
+[submodule "src/openCV"]
+	path = src/openCV
+	url = https://github.com/opencv/opencv.git
