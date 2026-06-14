@@ -55,7 +55,7 @@ cmake -S "$OPENCV_SRC" -B "$BUILD_DIR" \
   -D CMAKE_BUILD_TYPE=Release \
   -D CMAKE_INSTALL_PREFIX="$INSTALL_DIR" \
   -D CMAKE_POLICY_VERSION_MINIMUM=3.5 \
-  -D BUILD_LIST=core,imgproc,videoio,java \
+  -D BUILD_LIST=core,imgproc,video,videoio,java \
   -D BUILD_SHARED_LIBS=ON \
   -D BUILD_opencv_java=ON \
   -D BUILD_ZLIB=OFF \

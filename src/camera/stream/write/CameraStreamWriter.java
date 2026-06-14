@@ -2,56 +2,67 @@ package camera.stream.write;
 
 import camera.transport.CameraFrameQueue;
 import camera.recording.video.file.VideoFileWriter;
+import camera.transport.SharedFrame;
+import camera.threading.CameraThreadPool;
 import camera.validation.ValidationSupport;
-import org.opencv.core.Mat;
+
+import java.util.concurrent.Future;
 
 public class CameraStreamWriter {
     private final String name;
-    private final CameraFrameQueue<Mat> cameraFrameQueue;
+    private final CameraFrameQueue<SharedFrame> cameraFrameQueue;
     private final VideoFileWriter videoFileWriter;
-    private Thread recordingThread;
+    private final CameraThreadPool cameraThreadPool;
+    private Future<?> recordingTask;
 
     public CameraStreamWriter(
             String name,
-            CameraFrameQueue<Mat> cameraFrameQueue,
-            VideoFileWriter videoFileWriter
+            CameraFrameQueue<SharedFrame> cameraFrameQueue,
+            VideoFileWriter videoFileWriter,
+            CameraThreadPool cameraThreadPool
     ) {
         ValidationSupport.validateNotBlank("Stream writer name", name);
         ValidationSupport.validateRequired("Camera frame queue", cameraFrameQueue);
         ValidationSupport.validateRequired("Video file writer", videoFileWriter);
+        ValidationSupport.validateRequired("Camera thread pool", cameraThreadPool);
 
         this.name = name;
         this.cameraFrameQueue = cameraFrameQueue;
         this.videoFileWriter = videoFileWriter;
+        this.cameraThreadPool = cameraThreadPool;
     }
 
-    public void start() {
-        if (recordingThread == null) {
-            recordingThread = new Thread(this::record, name);
-
+    public synchronized void start() {
+        if (recordingTask == null) {
             videoFileWriter.start();
-            recordingThread.start();
+            recordingTask = cameraThreadPool.submit(name, this::record);
         }
     }
 
     public synchronized void stop() {
-        Thread thread = recordingThread;
-        recordingThread = null;
+        Future<?> task = recordingTask;
+        recordingTask = null;
 
-        if (thread != null) {
-            thread.interrupt();
+        if (task != null) {
+            task.cancel(true);
         }
 
+        cameraFrameQueue.clear();
         videoFileWriter.stop();
     }
 
     protected void record() {
         try {
             while (!Thread.currentThread().isInterrupted()) {
-                Mat mat = cameraFrameQueue.dequeue();
+                SharedFrame frame = cameraFrameQueue.dequeue();
 
-                if (mat != null) {
-                    videoFileWriter.write(mat);
+                if (frame != null) {
+                    try {
+                        videoFileWriter.write(frame.mat());
+                    }
+                    finally {
+                        frame.close();
+                    }
                 }
             }
         }

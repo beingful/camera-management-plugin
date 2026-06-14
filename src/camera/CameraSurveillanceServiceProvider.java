@@ -5,50 +5,67 @@ import camera.configuration.DataObserver;
 import camera.connection.CameraConnectivityFactory;
 import camera.models.Camera;
 import camera.models.CameraSet;
+import camera.motion.MotionDetectionConfiguration;
+import camera.motion.MotionDetectionSettings;
 import camera.recording.CameraRecorderFactory;
 import camera.recording.video.VideoWriterFactory;
 import camera.transport.VideoFileBus;
 import camera.recording.video.session.VideoSessionManager;
 import camera.recording.video.session.VideoSessionSettings;
-import camera.services.CameraManagerFactory;
+import camera.services.CameraRuntimeFactory;
 import camera.services.CameraSetManager;
 import camera.services.CameraSetMonitor;
 import camera.snapshot.SnapshotCapturer;
+import camera.threading.CameraThreadPool;
 
+import java.io.IOException;
 import java.util.concurrent.TimeUnit;
 
 public class CameraSurveillanceServiceProvider {
 
     public CameraSetMonitor getMonitor() {
+        CameraThreadPool cameraThreadPool = new CameraThreadPool();
+
         CameraSetConfiguration cameraSetConfiguration =
                 new CameraSetConfiguration();
 
         DataObserver<CameraSet> cameraSetDataObserver =
-                new DataObserver<>(cameraSetConfiguration);
+                new DataObserver<>(cameraSetConfiguration, cameraThreadPool);
 
         SnapshotCapturer<CameraSet, Camera> cameraSetSnapshotCapturer =
                 new SnapshotCapturer<>(cameraSetConfiguration, CameraSet::cameras);
 
-        CameraSetManager cameraSetManager = getCameraSetManager();
+        CameraSetManager cameraSetManager = getCameraSetManager(cameraThreadPool);
 
         return new CameraSetMonitor(
-                cameraSetDataObserver, cameraSetSnapshotCapturer, cameraSetManager);
+                cameraSetDataObserver, cameraSetSnapshotCapturer, cameraSetManager, cameraThreadPool);
     }
 
-    private CameraSetManager getCameraSetManager() {
+    private CameraSetManager getCameraSetManager(CameraThreadPool cameraThreadPool) {
         CameraConnectivityFactory cameraConnectivityFactory =
-                new CameraConnectivityFactory();
+                new CameraConnectivityFactory(cameraThreadPool);
+        MotionDetectionSettings motionDetectionSettings = getMotionDetectionSettings();
 
         CameraRecorderFactory cameraRecorderFactory = new CameraRecorderFactory(
                 new VideoFileBus(),
                 new VideoWriterFactory(),
                 new VideoSessionManager(
                         new VideoSessionSettings(1, TimeUnit.HOURS)
-                ));
+                ),
+                cameraThreadPool);
 
-        CameraManagerFactory cameraManagerFactory = new CameraManagerFactory(
-                cameraConnectivityFactory, cameraRecorderFactory);
+        CameraRuntimeFactory cameraRuntimeFactory = new CameraRuntimeFactory(
+                cameraConnectivityFactory, cameraRecorderFactory, motionDetectionSettings, cameraThreadPool);
 
-        return new CameraSetManager(cameraManagerFactory);
+        return new CameraSetManager(cameraRuntimeFactory);
+    }
+
+    private MotionDetectionSettings getMotionDetectionSettings() {
+        try {
+            return new MotionDetectionConfiguration().getConfiguration();
+        }
+        catch (IOException exception) {
+            throw new IllegalStateException("Could not load motion detection configuration.", exception);
+        }
     }
 }

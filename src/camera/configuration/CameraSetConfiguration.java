@@ -8,12 +8,10 @@ import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import org.opencv.core.Size;
 
-import java.nio.file.Path;
-
 public class CameraSetConfiguration extends Configuration<CameraSet> {
     public CameraSetConfiguration() {
         super(
-                Path.of(Configuration.class.getResource("cameras.yml").getPath()).toAbsolutePath(),
+                ConfigurationFileResolver.resolve("cameras.yaml"),
                 new TypeReference<CameraSet>() {},
                 createObjectMapper()
         );

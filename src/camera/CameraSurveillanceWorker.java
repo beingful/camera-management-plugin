@@ -18,7 +18,7 @@ public class CameraSurveillanceWorker {
         cameraSetMonitor.connect();
 
         try {
-            TimeUnit.MILLISECONDS.sleep(10000);
+            TimeUnit.MILLISECONDS.sleep(60000);
         } catch (InterruptedException e) {
         }
         finally {

@@ -19,11 +19,9 @@ public class CameraFrameQueue<TFrame> {
     }
 
     public void enqueue(TFrame frame) {
-        try {
-            frames.put(frame);
-        }
-        catch (InterruptedException _) {
-            Thread.currentThread().interrupt();
+        if (!frames.offer(frame)) {
+            close(frames.poll());
+            frames.offer(frame);
         }
     }
 
@@ -38,6 +36,25 @@ public class CameraFrameQueue<TFrame> {
         }
 
         return frame;
+    }
+
+    public void clear() {
+        TFrame frame;
+
+        while ((frame = frames.poll()) != null) {
+            close(frame);
+        }
+    }
+
+    private void close(TFrame frame) {
+        if (frame instanceof AutoCloseable closeable) {
+            try {
+                closeable.close();
+            }
+            catch (Exception exception) {
+                throw new IllegalStateException("Could not close dropped frame.", exception);
+            }
+        }
     }
 
     private record CameraFrameQueueSettings(@PositiveOrZero int timeoutMs) {

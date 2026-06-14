@@ -60,6 +60,6 @@ public class SnapshotCapturer<TConfiguration, TData extends ICapturable> {
             }
         }
 
-        return new SnapshotDifference<>(created, updated, deleted);
+        return new SnapshotDifference<>(created, updated, deleted, latestSnapshot.dataSet.size());
     }
 }

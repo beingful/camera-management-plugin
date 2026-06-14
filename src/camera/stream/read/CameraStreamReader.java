@@ -3,54 +3,59 @@ package camera.stream.read;
 import camera.models.Connection;
 
 import camera.models.StreamingSettings;
+import camera.threading.CameraThreadPool;
 import camera.transport.CameraFrameBus;
 import camera.validation.ValidationSupport;
 import org.opencv.core.Mat;
 import org.opencv.videoio.VideoCapture;
 
+import java.util.concurrent.Future;
+
 public class CameraStreamReader {
     private final String name;
     private final Connection connection;
     private final StreamingSettings streamingSettings;
-    private final CameraFrameBus<Mat> cameraFrameBus;
+    private final CameraFrameBus cameraFrameBus;
+    private final CameraThreadPool cameraThreadPool;
 
     private volatile boolean reading;
-    private Thread readingThread;
+    private Future<?> readingTask;
 
     public CameraStreamReader(
             String name,
             Connection connection,
             StreamingSettings streamingSettings,
-            CameraFrameBus<Mat> cameraFrameBus) {
+            CameraFrameBus cameraFrameBus,
+            CameraThreadPool cameraThreadPool) {
         ValidationSupport.validateNotBlank("Stream reader name", name);
         ValidationSupport.validateRequired("Camera connection", connection);
         ValidationSupport.validateRequired("Camera streaming settings", streamingSettings);
         ValidationSupport.validateRequired("Camera frame bus", cameraFrameBus);
+        ValidationSupport.validateRequired("Camera thread pool", cameraThreadPool);
 
         this.name = name;
         this.connection = connection;
         this.streamingSettings = streamingSettings;
         this.cameraFrameBus = cameraFrameBus;
+        this.cameraThreadPool = cameraThreadPool;
     }
 
     public synchronized void start() {
-        if (readingThread != null) {
+        if (readingTask != null) {
             return;
         }
 
         reading = true;
-        readingThread = new Thread(this::read, name);
-        readingThread.setDaemon(true);
-        readingThread.start();
+        readingTask = cameraThreadPool.submit(name, this::read);
     }
 
     public synchronized void stop() {
-        Thread thread = readingThread;
-        readingThread = null;
+        Future<?> task = readingTask;
+        readingTask = null;
         reading = false;
 
-        if (thread != null) {
-            thread.interrupt();
+        if (task != null) {
+            task.cancel(true);
         }
     }
 

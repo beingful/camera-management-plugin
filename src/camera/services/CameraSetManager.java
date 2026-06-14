@@ -8,14 +8,14 @@ import java.util.HashMap;
 import java.util.Map;
 
 public class CameraSetManager {
-    private final CameraManagerFactory cameraManagerFactory;
-    private final Map<Integer, CameraManager> cameraManagers;
+    private final CameraRuntimeFactory cameraRuntimeFactory;
+    private final Map<Integer, CameraRuntime> cameraRuntimes;
 
-    public CameraSetManager(CameraManagerFactory cameraManagerFactory) {
-        ValidationSupport.validateRequired("Camera manager factory", cameraManagerFactory);
+    public CameraSetManager(CameraRuntimeFactory cameraRuntimeFactory) {
+        ValidationSupport.validateRequired("Camera runtime factory", cameraRuntimeFactory);
 
-        this.cameraManagerFactory = cameraManagerFactory;
-        this.cameraManagers = new HashMap<>();
+        this.cameraRuntimeFactory = cameraRuntimeFactory;
+        this.cameraRuntimes = new HashMap<>();
     }
 
     public void connect(CameraSet cameraSet) {
@@ -24,39 +24,10 @@ public class CameraSetManager {
         for (Camera camera : cameraSet.cameras()) {
             int cameraId = camera.identity.id;
 
-            if (!cameraManagers.containsKey(cameraId)) {
-                CameraManager cameraManager = cameraManagerFactory.create(camera);
-                cameraManagers.put(cameraId, cameraManager);
-                cameraManager.tryConnect();
-                cameraManager.tryStartRecording();
-            }
-        }
-    }
-
-    public void startRecording(CameraSet cameraSet) {
-        ValidationSupport.validateRequired("Camera set", cameraSet);
-
-        for (Camera camera : cameraSet.cameras()) {
-            int cameraId = camera.identity.id;
-
-            CameraManager cameraManager = cameraManagers.getOrDefault(cameraId, null);
-
-            if (cameraManager != null) {
-                cameraManager.tryStartRecording();
-            }
-        }
-    }
-
-    public void stopRecording(CameraSet cameraSet) {
-        ValidationSupport.validateRequired("Camera set", cameraSet);
-
-        for (Camera camera : cameraSet.cameras()) {
-            int cameraId = camera.identity.id;
-
-            CameraManager cameraManager = cameraManagers.getOrDefault(cameraId, null);
-
-            if (cameraManager != null) {
-                cameraManager.tryStopRecording();
+            if (!cameraRuntimes.containsKey(cameraId)) {
+                CameraRuntime cameraRuntime = cameraRuntimeFactory.create(camera);
+                cameraRuntimes.put(cameraId, cameraRuntime);
+                cameraRuntime.start();
             }
         }
     }
@@ -67,20 +38,20 @@ public class CameraSetManager {
         for (Camera camera : cameraSet.cameras()) {
             int cameraId = camera.identity.id;
 
-            CameraManager cameraManager = cameraManagers.getOrDefault(cameraId, null);
+            CameraRuntime cameraRuntime = cameraRuntimes.getOrDefault(cameraId, null);
 
-            if (cameraManager != null) {
-                cameraManager.tryDisconnect();
-                cameraManagers.remove(cameraId);
+            if (cameraRuntime != null) {
+                cameraRuntime.stop();
+                cameraRuntimes.remove(cameraId);
             }
         }
     }
 
     public void disconnectAll() {
-        for (CameraManager cameraManager : cameraManagers.values()) {
-            cameraManager.tryDisconnect();
+        for (CameraRuntime cameraRuntime : cameraRuntimes.values()) {
+            cameraRuntime.stop();
         }
 
-        cameraManagers.clear();
+        cameraRuntimes.clear();
     }
 }

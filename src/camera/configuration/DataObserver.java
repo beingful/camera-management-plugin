@@ -1,41 +1,44 @@
 package camera.configuration;
 
 import camera.services.IMonitor;
+import camera.threading.CameraThreadPool;
 import camera.validation.ValidationSupport;
 
 import java.io.IOException;
 import java.nio.file.*;
 import java.nio.file.attribute.FileTime;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 public class DataObserver<TData> {
     public final Configuration<TData> configuration;
-    private Thread fileUpdateWatcherThread;
+    private final CameraThreadPool cameraThreadPool;
+    private Future<?> fileUpdateWatcherTask;
 
-    public DataObserver(Configuration<TData> configuration) {
+    public DataObserver(Configuration<TData> configuration, CameraThreadPool cameraThreadPool) {
         ValidationSupport.validateRequired("Configuration", configuration);
+        ValidationSupport.validateRequired("Camera thread pool", cameraThreadPool);
 
         this.configuration = configuration;
+        this.cameraThreadPool = cameraThreadPool;
     }
 
     public synchronized void startObserving(IMonitor monitor) throws IOException {
         ValidationSupport.validateRequired("Monitor", monitor);
 
-        if (fileUpdateWatcherThread == null) {
+        if (fileUpdateWatcherTask == null) {
             createFileUpdateWatcher(monitor);
         }
     }
 
     public synchronized void stopObserving() {
-        if (fileUpdateWatcherThread == null) {
+        if (fileUpdateWatcherTask == null) {
             return;
         }
 
-        if (!fileUpdateWatcherThread.isInterrupted()) {
-            fileUpdateWatcherThread.interrupt();
-        }
+        fileUpdateWatcherTask.cancel(true);
 
-        fileUpdateWatcherThread = null;
+        fileUpdateWatcherTask = null;
     }
 
     private void createFileUpdateWatcher(IMonitor monitor) throws IOException {
@@ -45,7 +48,7 @@ public class DataObserver<TData> {
             throw new IOException("Configuration file does not exist: " + configuration.filePath);
         }
 
-        fileUpdateWatcherThread = new Thread(() -> {
+        fileUpdateWatcherTask = cameraThreadPool.submit("configuration-file-watcher", () -> {
             try {
                 FileTime lastModifiedTime = getLastModifiedTime();
 
@@ -67,10 +70,7 @@ public class DataObserver<TData> {
             catch (IOException exception) {
                 throw new IllegalStateException("Could not observe configuration file: " + configuration.filePath, exception);
             }
-        }, "configuration-file-watcher");
-
-        fileUpdateWatcherThread.setDaemon(true);
-        fileUpdateWatcherThread.start();
+        });
     }
 
     private FileTime getLastModifiedTime() throws IOException {
