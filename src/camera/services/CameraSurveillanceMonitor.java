@@ -10,13 +10,13 @@ import camera.validation.ValidationSupport;
 
 import java.io.IOException;
 
-public class CameraSetMonitor implements IMonitor {
+public class CameraSurveillanceMonitor implements IMonitor {
     private final DataObserver<CameraSet> cameraSetObserver;
     private final SnapshotCapturer<CameraSet, Camera> snapshotCapturer;
     private final CameraSetManager cameraSetManager;
     private final CameraThreadPool cameraThreadPool;
 
-    public CameraSetMonitor(
+    public CameraSurveillanceMonitor(
             DataObserver<CameraSet> cameraSetObserver,
             SnapshotCapturer<CameraSet, Camera> snapshotCapturer,
             CameraSetManager cameraSetManager,

@@ -14,7 +14,7 @@ import camera.recording.video.session.VideoSessionManager;
 import camera.recording.video.session.VideoSessionSettings;
 import camera.services.CameraRuntimeFactory;
 import camera.services.CameraSetManager;
-import camera.services.CameraSetMonitor;
+import camera.services.CameraSurveillanceMonitor;
 import camera.snapshot.SnapshotCapturer;
 import camera.threading.CameraThreadPool;
 
@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit;
 
 public class CameraSurveillanceServiceProvider {
 
-    public CameraSetMonitor getMonitor() {
+    public CameraSurveillanceMonitor getMonitor() {
         CameraThreadPool cameraThreadPool = new CameraThreadPool();
 
         CameraSetConfiguration cameraSetConfiguration =
@@ -37,7 +37,7 @@ public class CameraSurveillanceServiceProvider {
 
         CameraSetManager cameraSetManager = getCameraSetManager(cameraThreadPool);
 
-        return new CameraSetMonitor(
+        return new CameraSurveillanceMonitor(
                 cameraSetDataObserver, cameraSetSnapshotCapturer, cameraSetManager, cameraThreadPool);
     }
 

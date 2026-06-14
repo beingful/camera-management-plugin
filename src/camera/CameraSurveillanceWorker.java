@@ -1,32 +1,32 @@
 package camera;
 
-import camera.services.CameraSetMonitor;
+import camera.services.CameraSurveillanceMonitor;
 
 import java.util.concurrent.TimeUnit;
 
 public class CameraSurveillanceWorker {
-    private final CameraSetMonitor cameraSetMonitor;
+    private final CameraSurveillanceMonitor cameraSurveillanceMonitor;
 
     public CameraSurveillanceWorker() {
         CameraSurveillanceServiceProvider serviceProvider =
                 new CameraSurveillanceServiceProvider();
 
-        this.cameraSetMonitor = serviceProvider.getMonitor();
+        this.cameraSurveillanceMonitor = serviceProvider.getMonitor();
     }
 
     public void start() {
-        cameraSetMonitor.connect();
+        cameraSurveillanceMonitor.connect();
 
         try {
             TimeUnit.MILLISECONDS.sleep(60000);
         } catch (InterruptedException e) {
         }
         finally {
-            cameraSetMonitor.disconnect();
+            cameraSurveillanceMonitor.disconnect();
         }
     }
 
     public void stop() {
-        cameraSetMonitor.disconnect();
+        cameraSurveillanceMonitor.disconnect();
     }
 }
