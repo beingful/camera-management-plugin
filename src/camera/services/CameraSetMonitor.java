@@ -2,20 +2,21 @@ package camera.services;
 
 import camera.models.CameraSet;
 import camera.configuration.DataObserver;
-import camera.snapshot.CameraSetSnapshotCapturer;
-import camera.snapshot.CameraSetSnapshotDifference;
+import camera.models.Camera;
+import camera.snapshot.SnapshotCapturer;
+import camera.snapshot.SnapshotDifference;
 import camera.validation.ValidationSupport;
 
 import java.io.IOException;
 
 public class CameraSetMonitor implements IMonitor {
     private final DataObserver<CameraSet> cameraSetObserver;
-    private final CameraSetSnapshotCapturer snapshotCapturer;
+    private final SnapshotCapturer<CameraSet, Camera> snapshotCapturer;
     private final CameraSetManager cameraSetManager;
 
     public CameraSetMonitor(
             DataObserver<CameraSet> cameraSetObserver,
-            CameraSetSnapshotCapturer snapshotCapturer,
+            SnapshotCapturer<CameraSet, Camera> snapshotCapturer,
             CameraSetManager cameraSetManager) {
         ValidationSupport.validateRequired("Camera set observer", cameraSetObserver);
         ValidationSupport.validateRequired("Snapshot capturer", snapshotCapturer);
@@ -39,12 +40,12 @@ public class CameraSetMonitor implements IMonitor {
     @Override
     public void onDataUpdated() {
         try {
-            CameraSetSnapshotDifference cameraSet = snapshotCapturer.takeSnapshot();
+            SnapshotDifference<Camera> cameraSet = snapshotCapturer.takeSnapshot();
 
-            cameraSetManager.disconnect(cameraSet.camerasToDisconnect);
-            cameraSetManager.disconnect(cameraSet.camerasToReconnect);
-            cameraSetManager.connect(cameraSet.camerasToConnect);
-            cameraSetManager.connect(cameraSet.camerasToReconnect);
+            cameraSetManager.disconnect(new CameraSet(cameraSet.deleted));
+            cameraSetManager.disconnect(new CameraSet(cameraSet.updated));
+            cameraSetManager.connect(new CameraSet(cameraSet.created));
+            cameraSetManager.connect(new CameraSet(cameraSet.updated));
         }
         catch (IOException exception) {
             throw new IllegalStateException("Could not update camera set monitor.", exception);

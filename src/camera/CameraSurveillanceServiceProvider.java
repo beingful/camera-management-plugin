@@ -3,6 +3,7 @@ package camera;
 import camera.configuration.CameraSetConfiguration;
 import camera.configuration.DataObserver;
 import camera.connection.CameraConnectivityFactory;
+import camera.models.Camera;
 import camera.models.CameraSet;
 import camera.recording.CameraRecorderFactory;
 import camera.recording.video.VideoWriterFactory;
@@ -12,7 +13,7 @@ import camera.recording.video.session.VideoSessionSettings;
 import camera.services.CameraManagerFactory;
 import camera.services.CameraSetManager;
 import camera.services.CameraSetMonitor;
-import camera.snapshot.CameraSetSnapshotCapturer;
+import camera.snapshot.SnapshotCapturer;
 
 import java.util.concurrent.TimeUnit;
 
@@ -25,8 +26,8 @@ public class CameraSurveillanceServiceProvider {
         DataObserver<CameraSet> cameraSetDataObserver =
                 new DataObserver<>(cameraSetConfiguration);
 
-        CameraSetSnapshotCapturer cameraSetSnapshotCapturer =
-                new CameraSetSnapshotCapturer(cameraSetConfiguration);
+        SnapshotCapturer<CameraSet, Camera> cameraSetSnapshotCapturer =
+                new SnapshotCapturer<>(cameraSetConfiguration, CameraSet::cameras);
 
         CameraSetManager cameraSetManager = getCameraSetManager();
 
