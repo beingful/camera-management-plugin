@@ -1,78 +1,68 @@
 package camera.threading;
 
+import camera.error.ErrorBus;
+import camera.logging.LoggerFactory;
+import camera.logging.ILogger;
+import camera.models.Identity;
 import camera.validation.ValidationSupport;
 
-import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-public class CameraThreadPool {
-    private static final int SYSTEM_THREAD_COUNT = 1;
-    private static final int CAMERA_THREAD_COUNT = 3;
-
+public class CameraThreadPool implements IThreadPool {
     private final ThreadPoolExecutor executor;
+    private final Identity cameraIdentity;
+    private final ErrorBus errorBus;
+    private final ILogger logger;
 
-    public CameraThreadPool() {
-        executor = new ThreadPoolExecutor(
-                SYSTEM_THREAD_COUNT,
-                SYSTEM_THREAD_COUNT,
+    public CameraThreadPool(int threadCount, Identity cameraIdentity, ErrorBus errorBus) {
+        if (threadCount < 1) {
+            throw new IllegalArgumentException("Thread count must be greater than 0.");
+        }
+        ValidationSupport.validateRequired("Camera identity", cameraIdentity);
+        ValidationSupport.validateRequired("Error bus", errorBus);
+
+        this.cameraIdentity = cameraIdentity;
+        this.errorBus = errorBus;
+        this.logger = LoggerFactory.cameraLogger(CameraThreadPool.class, cameraIdentity);
+        this.executor = new ThreadPoolExecutor(
+                threadCount,
+                threadCount,
                 5,
                 TimeUnit.SECONDS,
                 new LinkedBlockingQueue<>(),
-                new CameraThreadFactory());
-        executor.allowCoreThreadTimeOut(true);
+                new WorkerThreadFactory());
+        this.executor.allowCoreThreadTimeOut(true);
     }
 
-    public synchronized void resizeForCameraCount(int cameraCount) {
-        ValidationSupport.validateValue(CameraThreadPoolSettings.class, "cameraCount", cameraCount);
-
-        int threadCount = SYSTEM_THREAD_COUNT + cameraCount * CAMERA_THREAD_COUNT;
-
-        if (threadCount > executor.getMaximumPoolSize()) {
-            executor.setMaximumPoolSize(threadCount);
-            executor.setCorePoolSize(threadCount);
-        }
-        else {
-            executor.setCorePoolSize(threadCount);
-            executor.setMaximumPoolSize(threadCount);
-        }
-    }
-
-    public Future<?> submit(String taskName, Runnable task) {
-        ValidationSupport.validateNotBlank("Thread pool task name", taskName);
+    @Override
+    public ManagedThread submit(ThreadServiceType serviceType, Runnable task) {
+        ValidationSupport.validateRequired("Thread service type", serviceType);
         ValidationSupport.validateRequired("Thread pool task", task);
 
-        return executor.submit(() -> {
-            Thread thread = Thread.currentThread();
-            String previousName = thread.getName();
+        if (!serviceType.isCameraSpecific()) {
+            throw new IllegalArgumentException("Camera thread pool requires camera-specific service type.");
+        }
 
-            thread.setName(taskName);
+        String threadName = serviceType.resolveThreadName(cameraIdentity.name);
 
-            try {
-                task.run();
-            }
-            finally {
-                thread.setName(previousName);
-            }
-        });
+        return ManagedThread.submit(executor, task, cameraIdentity.id, threadName, errorBus);
     }
 
+    @Override
     public void shutdown() {
+        logger.warning("Shutting down camera thread pool now.");
         executor.shutdownNow();
     }
 
-    private static class CameraThreadFactory implements ThreadFactory {
+    private static class WorkerThreadFactory implements java.util.concurrent.ThreadFactory {
         private final AtomicInteger threadNumber = new AtomicInteger();
 
         @Override
-        public Thread newThread(Runnable runnable) {
-            return new Thread(runnable, "camera-worker-" + threadNumber.incrementAndGet());
+        public java.lang.Thread newThread(Runnable runnable) {
+            return new java.lang.Thread(runnable, "camera-worker-" + threadNumber.incrementAndGet());
         }
-    }
-
-    private record CameraThreadPoolSettings(@jakarta.validation.constraints.PositiveOrZero int cameraCount) {
     }
 }

@@ -1,5 +1,6 @@
 package camera.models;
 
+import camera.validation.ValidCameraSet;
 import camera.validation.ValidationSupport;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -8,6 +9,7 @@ import jakarta.validation.constraints.NotNull;
 
 import java.util.List;
 
+@ValidCameraSet
 public class CameraSet {
     @Valid
     @NotNull

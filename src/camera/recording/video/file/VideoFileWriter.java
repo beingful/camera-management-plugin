@@ -1,41 +1,42 @@
 package camera.recording.video.file;
 
+import camera.logging.ILogger;
 import camera.recording.video.VideoSettings;
 import camera.recording.video.VideoWriterFactory;
-import camera.transport.VideoFileBus;
-import camera.recording.video.session.SessionVideoFile;
+import camera.recording.video.transport.VideoFileBus;
+import camera.recording.video.session.VideoFile;
 import camera.recording.video.session.VideoSessionManager;
 import camera.validation.ValidationSupport;
 import org.opencv.core.Mat;
 import org.opencv.videoio.VideoWriter;
-
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 
 public class VideoFileWriter {
     private final VideoSettings videoFileSettings;
     private final VideoFileBus videoFileBus;
     private final VideoWriterFactory videoWriterFactory;
     private final VideoSessionManager videoSessionManager;
+    private final ILogger logger;
 
     private VideoWriter videoWriter;
-    private SessionVideoFile videoFile;
+    private VideoFile videoFile;
 
     public VideoFileWriter(
             VideoSettings videoFileSettings,
             VideoFileBus videoFileBus,
             VideoWriterFactory videoWriterFactory,
-            VideoSessionManager videoSessionManager) {
+            VideoSessionManager videoSessionManager,
+            ILogger logger) {
         ValidationSupport.validateRequired("Video file settings", videoFileSettings);
         ValidationSupport.validateRequired("Video file bus", videoFileBus);
         ValidationSupport.validateRequired("Video writer factory", videoWriterFactory);
         ValidationSupport.validateRequired("Video session manager", videoSessionManager);
+        ValidationSupport.validateRequired("Logger", logger);
 
         this.videoFileSettings = videoFileSettings;
         this.videoFileBus = videoFileBus;
         this.videoWriterFactory = videoWriterFactory;
         this.videoSessionManager = videoSessionManager;
+        this.logger = logger;
     }
 
     public synchronized void start() {
@@ -62,6 +63,8 @@ public class VideoFileWriter {
     }
 
     private void completeWritingSession() {
+        logger.info("Completing video writing session.");
+
         if (videoWriter != null) {
             videoWriter.release();
             videoWriter = null;
@@ -69,23 +72,16 @@ public class VideoFileWriter {
 
         videoSessionManager.terminateSession(videoFile.session);
 
-        Path temporaryPathToFile = videoFile.getSessionIdBasedFilePath();
-        Path finalPathToFile = videoFile.getSessionDateTimeBasedFilePath();
-
-        try {
-            Files.move(temporaryPathToFile, finalPathToFile);
-
-            videoFileBus.publish(finalPathToFile);
-        }
-        catch (IOException ex) {
-            videoFileBus.publish(temporaryPathToFile);
-        }
+        logger.info("Publishing completed video file.");
+        videoFileBus.publish(videoFile);
 
         videoFile = null;
     }
 
     private void startNewWritingSession() {
-        videoFile = new SessionVideoFile(
+        logger.info("Starting new video writing session.");
+
+        videoFile = new VideoFile(
                 videoFileSettings.fileSettings(),
                 videoSessionManager.refreshSession());
 

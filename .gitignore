@@ -9,6 +9,7 @@ target/
 .m2/
 mediamtx/
 *.log
+logs/
 records/
 
 ### Eclipse ###

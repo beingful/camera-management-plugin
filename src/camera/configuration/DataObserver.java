@@ -1,76 +1,70 @@
 package camera.configuration;
 
-import camera.services.IMonitor;
-import camera.threading.CameraThreadPool;
+import camera.logging.LoggerFactory;
+import camera.logging.ILogger;
+import camera.retry.Retry;
+import camera.threading.IThreadPool;
+import camera.threading.InLoopTaskExecutor;
+import camera.threading.ThreadServiceType;
 import camera.validation.ValidationSupport;
 
 import java.io.IOException;
 import java.nio.file.*;
 import java.nio.file.attribute.FileTime;
-import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
-public class DataObserver<TData> {
+public class DataObserver<TData> extends InLoopTaskExecutor {
     public final Configuration<TData> configuration;
-    private final CameraThreadPool cameraThreadPool;
-    private Future<?> fileUpdateWatcherTask;
+    private final ILogger logger;
+    private IDataController dataController;
+    private FileTime lastModifiedTime;
 
-    public DataObserver(Configuration<TData> configuration, CameraThreadPool cameraThreadPool) {
+    public DataObserver(Configuration<TData> configuration, IThreadPool threadPool, Retry retry) {
+        super(ThreadServiceType.ConfigurationFileWatcher, threadPool, LoggerFactory.systemLogger(DataObserver.class), retry);
+
         ValidationSupport.validateRequired("Configuration", configuration);
-        ValidationSupport.validateRequired("Camera thread pool", cameraThreadPool);
 
         this.configuration = configuration;
-        this.cameraThreadPool = cameraThreadPool;
+        this.logger = LoggerFactory.systemLogger(DataObserver.class);
     }
 
-    public synchronized void startObserving(IMonitor monitor) throws IOException {
-        ValidationSupport.validateRequired("Monitor", monitor);
+    public synchronized void startObserving(IDataController dataController) throws IOException {
+        ValidationSupport.validateRequired("Data controller", dataController);
 
-        if (fileUpdateWatcherTask == null) {
-            createFileUpdateWatcher(monitor);
+        if (!executing) {
+            if (!Files.isRegularFile(configuration.filePath)) {
+                throw new IOException("Configuration file does not exist: " + configuration.filePath);
+            }
+
+            logger.info("Starting configuration data observer.");
+            this.dataController = dataController;
+            startTask();
         }
     }
 
     public synchronized void stopObserving() {
-        if (fileUpdateWatcherTask == null) {
-            return;
-        }
-
-        fileUpdateWatcherTask.cancel(true);
-
-        fileUpdateWatcherTask = null;
+        stopTask();
     }
 
-    private void createFileUpdateWatcher(IMonitor monitor) throws IOException {
-        ValidationSupport.validateRequired("Monitor", monitor);
-
+    @Override
+    protected void beforeLoop() throws IOException {
         if (!Files.isRegularFile(configuration.filePath)) {
             throw new IOException("Configuration file does not exist: " + configuration.filePath);
         }
 
-        fileUpdateWatcherTask = cameraThreadPool.submit("configuration-file-watcher", () -> {
-            try {
-                FileTime lastModifiedTime = getLastModifiedTime();
+        lastModifiedTime = getLastModifiedTime();
+    }
 
-                while (!Thread.currentThread().isInterrupted()) {
-                    TimeUnit.MILLISECONDS.sleep(500);
+    @Override
+    protected void execute() throws IOException, InterruptedException {
+        TimeUnit.MILLISECONDS.sleep(500);
 
-                    FileTime currentModifiedTime = getLastModifiedTime();
+        FileTime currentModifiedTime = getLastModifiedTime();
 
-                    if (!currentModifiedTime.equals(lastModifiedTime)) {
-                        lastModifiedTime = currentModifiedTime;
-                        configuration.reload();
-                        monitor.onDataUpdated();
-                    }
-                }
-            }
-            catch (InterruptedException exception) {
-                Thread.currentThread().interrupt();
-            }
-            catch (IOException exception) {
-                throw new IllegalStateException("Could not observe configuration file: " + configuration.filePath, exception);
-            }
-        });
+        if (!currentModifiedTime.equals(lastModifiedTime)) {
+            lastModifiedTime = currentModifiedTime;
+            dataController.onDataChanged();
+        }
     }
 
     private FileTime getLastModifiedTime() throws IOException {

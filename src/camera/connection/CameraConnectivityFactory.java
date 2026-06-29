@@ -1,37 +1,44 @@
 package camera.connection;
 
-import camera.models.Identity;
+import camera.logging.ILogger;
 import camera.models.StreamingSettings;
-import camera.stream.read.CameraStreamReader;
-import camera.threading.CameraThreadPool;
-import camera.transport.CameraFrameBus;
+import camera.retry.Retry;
+import camera.retry.RetryPolicy;
+import camera.retry.RetryWaitStrategy;
+import camera.threading.IThreadPool;
+import camera.frame.transport.CameraFrameBus;
 import camera.models.Connection;
 import camera.validation.ValidationSupport;
 
 public class CameraConnectivityFactory {
-    private final CameraThreadPool cameraThreadPool;
-
-    public CameraConnectivityFactory(CameraThreadPool cameraThreadPool) {
-        ValidationSupport.validateRequired("Camera thread pool", cameraThreadPool);
-
-        this.cameraThreadPool = cameraThreadPool;
+    public CameraConnectivityFactory() {
     }
 
-    public CameraConnectivity create(
-            Identity identity,
+    public ICameraConnectivityController create(
             Connection cameraConnection,
             StreamingSettings streamingSettings,
-            CameraFrameBus cameraFrameBus) {
+            CameraFrameBus cameraFrameBus,
+            IThreadPool threadPool,
+            ILogger logger) {
         ValidationSupport.validateRequired("Camera connection", cameraConnection);
         ValidationSupport.validateRequired("Camera frame bus", cameraFrameBus);
+        ValidationSupport.validateRequired("Thread pool", threadPool);
+        ValidationSupport.validateRequired("Logger", logger);
 
         CameraStreamReader cameraStreamReader = new CameraStreamReader(
-                identity.name + "-reader",
                 cameraConnection,
                 streamingSettings,
                 cameraFrameBus,
-                cameraThreadPool);
+                threadPool,
+                logger,
+                createRetry());
 
-        return new CameraConnectivity(cameraStreamReader);
+        return new CameraConnectivityController(
+                new CameraConnectivityService(cameraStreamReader, logger),
+                logger);
+    }
+
+    private Retry createRetry() {
+        return new Retry(new RetryPolicy(3, RetryWaitStrategy.Lineal, 1000, 30000));
     }
 }

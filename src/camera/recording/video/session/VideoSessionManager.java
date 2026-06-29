@@ -1,5 +1,7 @@
 package camera.recording.video.session;
 
+import camera.logging.LoggerFactory;
+import camera.logging.ILogger;
 import camera.validation.ValidationSupport;
 
 import java.util.Map;
@@ -12,6 +14,7 @@ import java.util.concurrent.ScheduledFuture;
 public class VideoSessionManager {
     private final VideoSessionSettings sessionSettings;
     private final Map<UUID, ScheduledFuture<?>> sessionTerminationTasks;
+    private final ILogger logger;
 
     private ScheduledExecutorService sessionTerminationService;
 
@@ -20,6 +23,7 @@ public class VideoSessionManager {
 
         this.sessionSettings = sessionSettings;
         this.sessionTerminationTasks = new ConcurrentHashMap<>();
+        this.logger = LoggerFactory.systemLogger(VideoSessionManager.class);
     }
 
     public VideoSession refreshSession() {
@@ -57,6 +61,7 @@ public class VideoSessionManager {
         sessionTerminationTasks.remove(videoSession.id());
 
         if (sessionTerminationTasks.isEmpty()) {
+            logger.warning("Interrupting video session termination service.");
             sessionTerminationService.shutdownNow();
             sessionTerminationService = null;
         }

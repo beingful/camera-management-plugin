@@ -3,61 +3,83 @@ package camera;
 import camera.configuration.CameraSetConfiguration;
 import camera.configuration.DataObserver;
 import camera.connection.CameraConnectivityFactory;
+import camera.error.ErrorBus;
+import camera.error.IErrorSubscriber;
 import camera.models.Camera;
 import camera.models.CameraSet;
-import camera.motion.MotionDetectionConfiguration;
-import camera.motion.MotionDetectionSettings;
+import camera.motion.detection.MotionDetectionConfiguration;
+import camera.motion.detection.MotionDetectionSettings;
+import camera.logging.LoggerFactory;
 import camera.recording.CameraRecorderFactory;
 import camera.recording.video.VideoWriterFactory;
-import camera.transport.VideoFileBus;
+import camera.recording.video.file.VideoFileProcessor;
+import camera.recording.video.transport.VideoFileBus;
 import camera.recording.video.session.VideoSessionManager;
 import camera.recording.video.session.VideoSessionSettings;
-import camera.services.CameraRuntimeFactory;
-import camera.services.CameraSetManager;
-import camera.services.CameraSurveillanceMonitor;
+import camera.retry.Retry;
+import camera.retry.RetryPolicy;
+import camera.retry.RetryWaitStrategy;
+import camera.runtime.CameraRuntimeFactory;
+import camera.runtime.CameraSetRuntime;
 import camera.snapshot.SnapshotCapturer;
-import camera.threading.CameraThreadPool;
+import camera.threading.ThreadPoolManager;
+import camera.validation.ValidationSupport;
 
 import java.io.IOException;
 import java.util.concurrent.TimeUnit;
 
 public class CameraSurveillanceServiceProvider {
 
-    public CameraSurveillanceMonitor getMonitor() {
-        CameraThreadPool cameraThreadPool = new CameraThreadPool();
+    public CameraSurveillanceController getController(IErrorSubscriber errorSubscriber) {
+        ValidationSupport.validateRequired("Error subscriber", errorSubscriber);
+
+        ErrorBus errorBus = new ErrorBus();
+        ThreadPoolManager threadPoolManager = new ThreadPoolManager(errorBus);
+        errorBus.useSurveillanceErrorThreadPool(threadPoolManager.surveillanceErrorThreadPool());
 
         CameraSetConfiguration cameraSetConfiguration =
                 new CameraSetConfiguration();
 
         DataObserver<CameraSet> cameraSetDataObserver =
-                new DataObserver<>(cameraSetConfiguration, cameraThreadPool);
+                new DataObserver<>(cameraSetConfiguration, threadPoolManager.systemThreadPool(), createRetry());
 
         SnapshotCapturer<CameraSet, Camera> cameraSetSnapshotCapturer =
                 new SnapshotCapturer<>(cameraSetConfiguration, CameraSet::cameras);
 
-        CameraSetManager cameraSetManager = getCameraSetManager(cameraThreadPool);
+        CameraSetRuntime cameraSetRuntime = getCameraSetRuntime(threadPoolManager);
 
-        return new CameraSurveillanceMonitor(
-                cameraSetDataObserver, cameraSetSnapshotCapturer, cameraSetManager, cameraThreadPool);
+        CameraSurveillanceController cameraSurveillanceController = new CameraSurveillanceController(
+                cameraSetDataObserver,
+                cameraSetConfiguration,
+                cameraSetSnapshotCapturer,
+                cameraSetRuntime,
+                threadPoolManager,
+                LoggerFactory.systemLogger(CameraSurveillanceController.class));
+
+        errorBus.subscribe(errorSubscriber);
+
+        return cameraSurveillanceController;
     }
 
-    private CameraSetManager getCameraSetManager(CameraThreadPool cameraThreadPool) {
+    private CameraSetRuntime getCameraSetRuntime(ThreadPoolManager threadPoolManager) {
         CameraConnectivityFactory cameraConnectivityFactory =
-                new CameraConnectivityFactory(cameraThreadPool);
+                new CameraConnectivityFactory();
         MotionDetectionSettings motionDetectionSettings = getMotionDetectionSettings();
 
+        VideoFileBus videoFileBus = new VideoFileBus();
+        new VideoFileProcessor(videoFileBus, LoggerFactory.systemLogger(VideoFileProcessor.class));
+
         CameraRecorderFactory cameraRecorderFactory = new CameraRecorderFactory(
-                new VideoFileBus(),
+                videoFileBus,
                 new VideoWriterFactory(),
                 new VideoSessionManager(
                         new VideoSessionSettings(1, TimeUnit.HOURS)
-                ),
-                cameraThreadPool);
+                ));
 
         CameraRuntimeFactory cameraRuntimeFactory = new CameraRuntimeFactory(
-                cameraConnectivityFactory, cameraRecorderFactory, motionDetectionSettings, cameraThreadPool);
+                cameraConnectivityFactory, cameraRecorderFactory, motionDetectionSettings, threadPoolManager);
 
-        return new CameraSetManager(cameraRuntimeFactory);
+        return new CameraSetRuntime(cameraRuntimeFactory);
     }
 
     private MotionDetectionSettings getMotionDetectionSettings() {
@@ -67,5 +89,9 @@ public class CameraSurveillanceServiceProvider {
         catch (IOException exception) {
             throw new IllegalStateException("Could not load motion detection configuration.", exception);
         }
+    }
+
+    private Retry createRetry() {
+        return new Retry(new RetryPolicy(3, RetryWaitStrategy.Lineal, 1000, 30000));
     }
 }
