@@ -1,9 +1,9 @@
 package camera.recording.video.file;
 
 import camera.logging.ILogger;
+import camera.messaging.IPushMessageQueue;
 import camera.recording.video.VideoSettings;
 import camera.recording.video.VideoWriterFactory;
-import camera.recording.video.transport.VideoFileBus;
 import camera.recording.video.session.VideoFile;
 import camera.recording.video.session.VideoSessionManager;
 import camera.validation.ValidationSupport;
@@ -12,7 +12,7 @@ import org.opencv.videoio.VideoWriter;
 
 public class VideoFileWriter {
     private final VideoSettings videoFileSettings;
-    private final VideoFileBus videoFileBus;
+    private final IPushMessageQueue<VideoFile> videoFileQueue;
     private final VideoWriterFactory videoWriterFactory;
     private final VideoSessionManager videoSessionManager;
     private final ILogger logger;
@@ -22,18 +22,18 @@ public class VideoFileWriter {
 
     public VideoFileWriter(
             VideoSettings videoFileSettings,
-            VideoFileBus videoFileBus,
+            IPushMessageQueue<VideoFile> videoFileQueue,
             VideoWriterFactory videoWriterFactory,
             VideoSessionManager videoSessionManager,
             ILogger logger) {
         ValidationSupport.validateRequired("Video file settings", videoFileSettings);
-        ValidationSupport.validateRequired("Video file bus", videoFileBus);
+        ValidationSupport.validateRequired("Video file queue", videoFileQueue);
         ValidationSupport.validateRequired("Video writer factory", videoWriterFactory);
         ValidationSupport.validateRequired("Video session manager", videoSessionManager);
         ValidationSupport.validateRequired("Logger", logger);
 
         this.videoFileSettings = videoFileSettings;
-        this.videoFileBus = videoFileBus;
+        this.videoFileQueue = videoFileQueue;
         this.videoWriterFactory = videoWriterFactory;
         this.videoSessionManager = videoSessionManager;
         this.logger = logger;
@@ -73,7 +73,7 @@ public class VideoFileWriter {
         videoSessionManager.terminateSession(videoFile.session);
 
         logger.info("Publishing completed video file.");
-        videoFileBus.publish(videoFile);
+        videoFileQueue.enqueue(videoFile);
 
         videoFile = null;
     }

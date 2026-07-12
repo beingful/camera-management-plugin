@@ -3,8 +3,11 @@ package camera;
 import camera.configuration.CameraSetConfiguration;
 import camera.configuration.DataObserver;
 import camera.connection.CameraConnectivityFactory;
-import camera.error.ErrorBus;
 import camera.error.IErrorSubscriber;
+import camera.error.SurveillanceError;
+import camera.messaging.IPushMessageQueue;
+import camera.messaging.MessageBus;
+import camera.messaging.MessageQueueBuilder;
 import camera.models.Camera;
 import camera.models.CameraSet;
 import camera.motion.detection.MotionDetectionConfiguration;
@@ -13,7 +16,7 @@ import camera.logging.LoggerFactory;
 import camera.recording.CameraRecorderFactory;
 import camera.recording.video.VideoWriterFactory;
 import camera.recording.video.file.VideoFileProcessor;
-import camera.recording.video.transport.VideoFileBus;
+import camera.recording.video.session.VideoFile;
 import camera.recording.video.session.VideoSessionManager;
 import camera.recording.video.session.VideoSessionSettings;
 import camera.retry.Retry;
@@ -33,9 +36,16 @@ public class CameraSurveillanceServiceProvider {
     public CameraSurveillanceController getController(IErrorSubscriber errorSubscriber) {
         ValidationSupport.validateRequired("Error subscriber", errorSubscriber);
 
-        ErrorBus errorBus = new ErrorBus();
-        ThreadPoolManager threadPoolManager = new ThreadPoolManager(errorBus);
-        errorBus.useSurveillanceErrorThreadPool(threadPoolManager.surveillanceErrorThreadPool());
+        MessageBus systemMessageBus = new MessageBus();
+        MessageQueueBuilder messageQueueBuilder = new MessageQueueBuilder();
+
+        IPushMessageQueue<SurveillanceError> errorQueue = messageQueueBuilder.<SurveillanceError>createPush()
+                .withDeduplication(5000)
+                .build();
+        errorQueue.subscribe(errorSubscriber::onError);
+        systemMessageBus.addQueue(errorQueue);
+
+        ThreadPoolManager threadPoolManager = new ThreadPoolManager(errorQueue);
 
         CameraSetConfiguration cameraSetConfiguration =
                 new CameraSetConfiguration();
@@ -46,7 +56,10 @@ public class CameraSurveillanceServiceProvider {
         SnapshotCapturer<CameraSet, Camera> cameraSetSnapshotCapturer =
                 new SnapshotCapturer<>(cameraSetConfiguration, CameraSet::cameras);
 
-        CameraSetRuntime cameraSetRuntime = getCameraSetRuntime(threadPoolManager);
+        CameraSetRuntime cameraSetRuntime = getCameraSetRuntime(
+                threadPoolManager,
+                systemMessageBus,
+                messageQueueBuilder);
 
         CameraSurveillanceController cameraSurveillanceController = new CameraSurveillanceController(
                 cameraSetDataObserver,
@@ -56,30 +69,36 @@ public class CameraSurveillanceServiceProvider {
                 threadPoolManager,
                 LoggerFactory.systemLogger(CameraSurveillanceController.class));
 
-        errorBus.subscribe(errorSubscriber);
-
         return cameraSurveillanceController;
     }
 
-    private CameraSetRuntime getCameraSetRuntime(ThreadPoolManager threadPoolManager) {
+    private CameraSetRuntime getCameraSetRuntime(
+            ThreadPoolManager threadPoolManager,
+            MessageBus systemMessageBus,
+            MessageQueueBuilder messageQueueBuilder) {
         CameraConnectivityFactory cameraConnectivityFactory =
                 new CameraConnectivityFactory();
         MotionDetectionSettings motionDetectionSettings = getMotionDetectionSettings();
 
-        VideoFileBus videoFileBus = new VideoFileBus();
-        new VideoFileProcessor(videoFileBus, LoggerFactory.systemLogger(VideoFileProcessor.class));
+        IPushMessageQueue<VideoFile> videoFileQueue = messageQueueBuilder.<VideoFile>createPush().build();
+        systemMessageBus.addQueue(videoFileQueue);
+        new VideoFileProcessor(videoFileQueue, LoggerFactory.systemLogger(VideoFileProcessor.class));
 
         CameraRecorderFactory cameraRecorderFactory = new CameraRecorderFactory(
-                videoFileBus,
+                videoFileQueue,
                 new VideoWriterFactory(),
                 new VideoSessionManager(
                         new VideoSessionSettings(1, TimeUnit.HOURS)
                 ));
 
         CameraRuntimeFactory cameraRuntimeFactory = new CameraRuntimeFactory(
-                cameraConnectivityFactory, cameraRecorderFactory, motionDetectionSettings, threadPoolManager);
+                cameraConnectivityFactory,
+                cameraRecorderFactory,
+                motionDetectionSettings,
+                threadPoolManager,
+                messageQueueBuilder);
 
-        return new CameraSetRuntime(cameraRuntimeFactory);
+        return new CameraSetRuntime(cameraRuntimeFactory, systemMessageBus);
     }
 
     private MotionDetectionSettings getMotionDetectionSettings() {

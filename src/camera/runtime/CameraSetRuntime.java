@@ -2,6 +2,7 @@ package camera.runtime;
 
 import camera.logging.LoggerFactory;
 import camera.logging.ILogger;
+import camera.messaging.MessageBus;
 import camera.models.Camera;
 import camera.models.CameraSet;
 import camera.validation.ValidationSupport;
@@ -12,13 +13,16 @@ import java.util.Map;
 
 public class CameraSetRuntime {
     private final CameraRuntimeFactory cameraRuntimeFactory;
+    private final MessageBus systemMessageBus;
     private final Map<Integer, CameraRuntime> cameraRuntimes;
     private final ILogger logger;
 
-    public CameraSetRuntime(CameraRuntimeFactory cameraRuntimeFactory) {
+    public CameraSetRuntime(CameraRuntimeFactory cameraRuntimeFactory, MessageBus systemMessageBus) {
         ValidationSupport.validateRequired("Camera runtime factory", cameraRuntimeFactory);
+        ValidationSupport.validateRequired("System message bus", systemMessageBus);
 
         this.cameraRuntimeFactory = cameraRuntimeFactory;
+        this.systemMessageBus = systemMessageBus;
         this.cameraRuntimes = new HashMap<>();
         this.logger = LoggerFactory.systemLogger(CameraSetRuntime.class);
     }
@@ -71,5 +75,9 @@ public class CameraSetRuntime {
         }
 
         cameraRuntimes.clear();
+    }
+
+    public synchronized void closeSystemQueues() {
+        systemMessageBus.close();
     }
 }

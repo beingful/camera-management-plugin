@@ -90,6 +90,7 @@ public class CameraSurveillanceController extends DataController<CameraSet, Came
 
         cameraSetRuntime.disconnectAll();
         threadPoolManager.shutdown();
+        cameraSetRuntime.closeSystemQueues();
     }
 
     public synchronized void disconnectCamera(int cameraId) {

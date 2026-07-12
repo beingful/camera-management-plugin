@@ -1,25 +1,27 @@
 package camera.motion.detection;
 
 import camera.logging.ILogger;
+import camera.messaging.IPullMessageQueue;
+import camera.messaging.QueueConsumer;
+import camera.messaging.SharedMessage;
 import camera.retry.Retry;
 import camera.threading.InLoopTaskExecutor;
 import camera.threading.ThreadServiceType;
 import camera.threading.IThreadPool;
-import camera.frame.transport.CameraFrameQueue;
-import camera.frame.transport.SharedFrame;
 import camera.validation.ValidationSupport;
+import org.opencv.core.Mat;
 
 import java.util.ArrayList;
 import java.util.List;
 
 public class CameraMotionDetection extends InLoopTaskExecutor {
-    private final CameraFrameQueue<SharedFrame> frameQueue;
+    private final IPullMessageQueue<SharedMessage<Mat>> frameQueue;
     private final MoG2MotionDetection motionDetection;
     private final List<IMotionDetectionObserver> observers;
     private final ILogger logger;
 
     public CameraMotionDetection(
-            CameraFrameQueue<SharedFrame> frameQueue,
+            IPullMessageQueue<SharedMessage<Mat>> frameQueue,
             MoG2MotionDetection motionDetection,
             IThreadPool threadPool,
             ILogger logger,
@@ -34,6 +36,8 @@ public class CameraMotionDetection extends InLoopTaskExecutor {
         this.motionDetection = motionDetection;
         this.logger = logger;
         this.observers = new ArrayList<>();
+
+        this.frameQueue.subscribe(new QueueConsumer<>());
     }
 
     public synchronized void subscribe(IMotionDetectionObserver observer) {
@@ -53,7 +57,7 @@ public class CameraMotionDetection extends InLoopTaskExecutor {
 
     @Override
     protected void execute() {
-        SharedFrame frame = frameQueue.dequeue();
+        SharedMessage<Mat> frame = frameQueue.dequeue();
 
         if (frame == null) {
             return;
@@ -62,7 +66,7 @@ public class CameraMotionDetection extends InLoopTaskExecutor {
         boolean motionDetected;
 
         try {
-            motionDetected = motionDetection.detect(frame.mat());
+            motionDetected = motionDetection.detect(frame.message());
         }
         finally {
             frame.close();
@@ -75,7 +79,6 @@ public class CameraMotionDetection extends InLoopTaskExecutor {
 
     @Override
     protected void cleanup() {
-        frameQueue.clear();
         motionDetection.release();
     }
 

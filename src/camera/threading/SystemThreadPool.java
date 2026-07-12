@@ -1,9 +1,9 @@
 package camera.threading;
 
-import camera.error.ErrorBus;
 import camera.error.SurveillanceError;
 import camera.logging.ILogger;
 import camera.logging.LoggerFactory;
+import camera.messaging.IPushMessageQueue;
 import camera.validation.ValidationSupport;
 
 import java.util.concurrent.LinkedBlockingQueue;
@@ -13,16 +13,16 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 public class SystemThreadPool implements IThreadPool {
     private final ThreadPoolExecutor executor;
-    private final ErrorBus errorBus;
+    private final IPushMessageQueue<SurveillanceError> errorQueue;
     private final ILogger logger;
 
-    public SystemThreadPool(int threadCount, ErrorBus errorBus) {
+    public SystemThreadPool(int threadCount, IPushMessageQueue<SurveillanceError> errorQueue) {
         if (threadCount < 1) {
             throw new IllegalArgumentException("Thread count must be greater than 0.");
         }
-        ValidationSupport.validateRequired("Error bus", errorBus);
+        ValidationSupport.validateRequired("Error queue", errorQueue);
 
-        this.errorBus = errorBus;
+        this.errorQueue = errorQueue;
         this.logger = LoggerFactory.systemLogger(SystemThreadPool.class);
         this.executor = new ThreadPoolExecutor(
                 threadCount,
@@ -45,7 +45,7 @@ public class SystemThreadPool implements IThreadPool {
 
         String threadName = serviceType.resolveThreadName(null);
 
-        return ManagedThread.submit(executor, task, SurveillanceError.SYSTEM_CAMERA_ID, threadName, errorBus);
+        return ManagedThread.submit(executor, task, SurveillanceError.SYSTEM_CAMERA_ID, threadName, errorQueue);
     }
 
     @Override

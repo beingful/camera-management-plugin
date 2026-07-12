@@ -1,8 +1,9 @@
 package camera.threading;
 
-import camera.error.ErrorBus;
+import camera.error.SurveillanceError;
 import camera.logging.LoggerFactory;
 import camera.logging.ILogger;
+import camera.messaging.IPushMessageQueue;
 import camera.models.Camera;
 import camera.validation.ValidationSupport;
 
@@ -18,16 +19,16 @@ public class ThreadPoolManager {
     private final SystemThreadPool systemThreadPool;
     private final SystemThreadPool surveillanceErrorThreadPool;
     private final Map<Integer, CameraThreadPool> cameraThreadPools;
-    private final ErrorBus errorBus;
+    private final IPushMessageQueue<SurveillanceError> errorQueue;
     private final ILogger logger;
 
-    public ThreadPoolManager(ErrorBus errorBus) {
-        ValidationSupport.validateRequired("Error bus", errorBus);
+    public ThreadPoolManager(IPushMessageQueue<SurveillanceError> errorQueue) {
+        ValidationSupport.validateRequired("Error queue", errorQueue);
 
-        this.errorBus = errorBus;
+        this.errorQueue = errorQueue;
         logger = LoggerFactory.systemLogger(ThreadPoolManager.class);
-        systemThreadPool = new SystemThreadPool(SYSTEM_THREAD_COUNT, errorBus);
-        surveillanceErrorThreadPool = new SystemThreadPool(SURVEILLANCE_ERROR_THREAD_COUNT, errorBus);
+        systemThreadPool = new SystemThreadPool(SYSTEM_THREAD_COUNT, errorQueue);
+        surveillanceErrorThreadPool = new SystemThreadPool(SURVEILLANCE_ERROR_THREAD_COUNT, errorQueue);
         cameraThreadPools = new HashMap<>();
     }
 
@@ -55,7 +56,7 @@ public class ThreadPoolManager {
             logger.info("Creating camera thread pool: " + camera.identity.name);
             cameraThreadPools.put(
                     camera.identity.id,
-                    new CameraThreadPool(CAMERA_THREAD_COUNT, camera.identity, errorBus));
+                    new CameraThreadPool(CAMERA_THREAD_COUNT, camera.identity, errorQueue));
         }
     }
 

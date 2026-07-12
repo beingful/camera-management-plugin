@@ -1,22 +1,24 @@
 package camera.recording;
 
 import camera.logging.ILogger;
-import camera.frame.transport.CameraFrameQueue;
+import camera.messaging.IPullMessageQueue;
+import camera.messaging.QueueConsumer;
+import camera.messaging.SharedMessage;
 import camera.recording.video.file.VideoFileWriter;
-import camera.frame.transport.SharedFrame;
 import camera.retry.Retry;
 import camera.threading.IThreadPool;
 import camera.threading.InLoopTaskExecutor;
 import camera.threading.ThreadServiceType;
 import camera.validation.ValidationSupport;
+import org.opencv.core.Mat;
 
 public class CameraStreamWriter extends InLoopTaskExecutor {
-    private final CameraFrameQueue<SharedFrame> cameraFrameQueue;
+    private final IPullMessageQueue<SharedMessage<Mat>> cameraFrameQueue;
     private final VideoFileWriter videoFileWriter;
     private final ILogger logger;
 
     public CameraStreamWriter(
-            CameraFrameQueue<SharedFrame> cameraFrameQueue,
+            IPullMessageQueue<SharedMessage<Mat>> cameraFrameQueue,
             VideoFileWriter videoFileWriter,
             IThreadPool threadPool,
             ILogger logger,
@@ -31,6 +33,8 @@ public class CameraStreamWriter extends InLoopTaskExecutor {
         this.cameraFrameQueue = cameraFrameQueue;
         this.videoFileWriter = videoFileWriter;
         this.logger = logger;
+
+        this.cameraFrameQueue.subscribe(new QueueConsumer<>());
     }
 
     public synchronized void start() {
@@ -47,11 +51,11 @@ public class CameraStreamWriter extends InLoopTaskExecutor {
 
     @Override
     protected void execute() {
-        SharedFrame frame = cameraFrameQueue.dequeue();
+        SharedMessage<Mat> frame = cameraFrameQueue.dequeue();
 
         if (frame != null) {
             try {
-                videoFileWriter.write(frame.mat());
+                videoFileWriter.write(frame.message());
             }
             finally {
                 frame.close();
@@ -61,7 +65,6 @@ public class CameraStreamWriter extends InLoopTaskExecutor {
 
     @Override
     protected void cleanup() {
-        cameraFrameQueue.clear();
         videoFileWriter.stop();
     }
 }

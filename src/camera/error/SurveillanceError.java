@@ -16,4 +16,26 @@ public class SurveillanceError {
         this.isCameraError = cameraId != SYSTEM_CAMERA_ID;
         this.internalError = internalError;
     }
+
+    @Override
+    public boolean equals(Object object) {
+        if (this == object) {
+            return true;
+        }
+
+        if (!(object instanceof SurveillanceError other)) {
+            return false;
+        }
+
+        return isCameraError && other.isCameraError && cameraId == other.cameraId;
+    }
+
+    @Override
+    public int hashCode() {
+        if (!isCameraError) {
+            return System.identityHashCode(this);
+        }
+
+        return Integer.hashCode(cameraId);
+    }
 }

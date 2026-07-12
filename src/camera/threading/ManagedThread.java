@@ -1,7 +1,7 @@
 package camera.threading;
 
-import camera.error.ErrorBus;
 import camera.error.SurveillanceError;
+import camera.messaging.IPushMessageQueue;
 import camera.validation.ValidationSupport;
 
 import java.util.concurrent.Future;
@@ -25,11 +25,11 @@ public class ManagedThread {
             Runnable task,
             int cameraId,
             String name,
-            ErrorBus errorBus) {
+            IPushMessageQueue<SurveillanceError> errorQueue) {
         ValidationSupport.validateRequired("Executor", executor);
         ValidationSupport.validateRequired("Thread task", task);
         ValidationSupport.validateNotBlank("Thread name", name);
-        ValidationSupport.validateRequired("Error bus", errorBus);
+        ValidationSupport.validateRequired("Error queue", errorQueue);
 
         Future<?> future = executor.submit(() -> {
             java.lang.Thread currentThread = java.lang.Thread.currentThread();
@@ -42,7 +42,7 @@ public class ManagedThread {
             }
             catch (Throwable throwable) {
                 try {
-                    errorBus.publish(new SurveillanceError(cameraId, throwable));
+                    errorQueue.enqueue(new SurveillanceError(cameraId, throwable));
                 }
                 catch (Exception exception) {
                     throwable.addSuppressed(exception);

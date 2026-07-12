@@ -2,12 +2,14 @@ package camera.runtime;
 
 import camera.connection.ICameraConnectivityController;
 import camera.logging.ILogger;
+import camera.messaging.MessageBus;
 import camera.recording.ICameraRecordController;
 import camera.validation.ValidationSupport;
 
 public class CameraRuntime {
     private final ICameraConnectivityController cameraConnectivityController;
     private final ICameraRecordController cameraRecordController;
+    private final MessageBus messageBus;
     private final ILogger logger;
 
     private boolean running;
@@ -15,13 +17,16 @@ public class CameraRuntime {
     public CameraRuntime(
             ICameraConnectivityController cameraConnectivityController,
             ICameraRecordController cameraRecordController,
+            MessageBus messageBus,
             ILogger logger) {
         ValidationSupport.validateRequired("Camera connectivity controller", cameraConnectivityController);
         ValidationSupport.validateRequired("Camera record controller", cameraRecordController);
+        ValidationSupport.validateRequired("Message bus", messageBus);
         ValidationSupport.validateRequired("Logger", logger);
 
         this.cameraConnectivityController = cameraConnectivityController;
         this.cameraRecordController = cameraRecordController;
+        this.messageBus = messageBus;
         this.logger = logger;
         this.running = false;
     }
@@ -49,8 +54,13 @@ public class CameraRuntime {
             cameraConnectivityController.disconnect();
         }
         finally {
-            cameraRecordController.stop();
-            running = false;
+            try {
+                cameraRecordController.stop();
+            }
+            finally {
+                messageBus.close();
+                running = false;
+            }
         }
 
         return true;

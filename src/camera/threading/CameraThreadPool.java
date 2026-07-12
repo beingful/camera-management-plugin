@@ -1,8 +1,9 @@
 package camera.threading;
 
-import camera.error.ErrorBus;
+import camera.error.SurveillanceError;
 import camera.logging.LoggerFactory;
 import camera.logging.ILogger;
+import camera.messaging.IPushMessageQueue;
 import camera.models.Identity;
 import camera.validation.ValidationSupport;
 
@@ -14,18 +15,18 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class CameraThreadPool implements IThreadPool {
     private final ThreadPoolExecutor executor;
     private final Identity cameraIdentity;
-    private final ErrorBus errorBus;
+    private final IPushMessageQueue<SurveillanceError> errorQueue;
     private final ILogger logger;
 
-    public CameraThreadPool(int threadCount, Identity cameraIdentity, ErrorBus errorBus) {
+    public CameraThreadPool(int threadCount, Identity cameraIdentity, IPushMessageQueue<SurveillanceError> errorQueue) {
         if (threadCount < 1) {
             throw new IllegalArgumentException("Thread count must be greater than 0.");
         }
         ValidationSupport.validateRequired("Camera identity", cameraIdentity);
-        ValidationSupport.validateRequired("Error bus", errorBus);
+        ValidationSupport.validateRequired("Error queue", errorQueue);
 
         this.cameraIdentity = cameraIdentity;
-        this.errorBus = errorBus;
+        this.errorQueue = errorQueue;
         this.logger = LoggerFactory.cameraLogger(CameraThreadPool.class, cameraIdentity);
         this.executor = new ThreadPoolExecutor(
                 threadCount,
@@ -48,7 +49,7 @@ public class CameraThreadPool implements IThreadPool {
 
         String threadName = serviceType.resolveThreadName(cameraIdentity.name);
 
-        return ManagedThread.submit(executor, task, cameraIdentity.id, threadName, errorBus);
+        return ManagedThread.submit(executor, task, cameraIdentity.id, threadName, errorQueue);
     }
 
     @Override

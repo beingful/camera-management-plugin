@@ -1,28 +1,28 @@
 package camera.recording.video.file;
 
 import camera.logging.ILogger;
+import camera.messaging.IPushMessageQueue;
+import camera.messaging.IQueueSubscriber;
 import camera.recording.video.session.VideoFile;
-import camera.recording.video.transport.IVideoFileConsumer;
-import camera.recording.video.transport.VideoFileBus;
 import camera.validation.ValidationSupport;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-public class VideoFileProcessor implements IVideoFileConsumer {
+public class VideoFileProcessor implements IQueueSubscriber<VideoFile> {
     private final ILogger logger;
 
-    public VideoFileProcessor(VideoFileBus videoFileBus, ILogger logger) {
-        ValidationSupport.validateRequired("Video file bus", videoFileBus);
+    public VideoFileProcessor(IPushMessageQueue<VideoFile> videoFileQueue, ILogger logger) {
+        ValidationSupport.validateRequired("Video file queue", videoFileQueue);
         ValidationSupport.validateRequired("Logger", logger);
 
         this.logger = logger;
-        videoFileBus.subscribe(this);
+        videoFileQueue.subscribe(this);
     }
 
     @Override
-    public void consume(VideoFile videoFile) {
+    public void push(VideoFile videoFile) {
         ValidationSupport.validateRequired("Video file", videoFile);
 
         Path temporaryPathToFile = videoFile.getSessionIdBasedFilePath();

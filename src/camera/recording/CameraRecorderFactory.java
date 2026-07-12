@@ -1,7 +1,9 @@
 package camera.recording;
 
-import camera.frame.transport.CameraFrameQueue;
 import camera.logging.ILogger;
+import camera.messaging.IPullMessageQueue;
+import camera.messaging.IPushMessageQueue;
+import camera.messaging.SharedMessage;
 import camera.models.FrameSettings;
 import camera.models.StorageSettings;
 import camera.models.StreamingSettings;
@@ -9,31 +11,31 @@ import camera.recording.video.VideoSettings;
 import camera.recording.video.VideoWriterFactory;
 import camera.recording.video.file.FileSettings;
 import camera.recording.video.file.VideoFileWriter;
+import camera.recording.video.session.VideoFile;
 import camera.retry.Retry;
 import camera.retry.RetryPolicy;
 import camera.retry.RetryWaitStrategy;
 import camera.threading.IThreadPool;
-import camera.recording.video.transport.VideoFileBus;
-import camera.frame.transport.SharedFrame;
 import camera.recording.video.session.VideoSessionManager;
 import camera.validation.ValidationSupport;
+import org.opencv.core.Mat;
 
 import java.util.UUID;
 
 public class CameraRecorderFactory {
-    private final VideoFileBus videoFileBus;
+    private final IPushMessageQueue<VideoFile> videoFileQueue;
     private final VideoWriterFactory videoWriterFactory;
     private final VideoSessionManager videoSessionManager;
 
     public CameraRecorderFactory(
-            VideoFileBus videoFileBus,
+            IPushMessageQueue<VideoFile> videoFileQueue,
             VideoWriterFactory videoWriterFactory,
             VideoSessionManager videoSessionManager) {
-        ValidationSupport.validateRequired("Video file bus", videoFileBus);
+        ValidationSupport.validateRequired("Video file queue", videoFileQueue);
         ValidationSupport.validateRequired("Video writer factory", videoWriterFactory);
         ValidationSupport.validateRequired("Video session manager", videoSessionManager);
 
-        this.videoFileBus = videoFileBus;
+        this.videoFileQueue = videoFileQueue;
         this.videoWriterFactory = videoWriterFactory;
         this.videoSessionManager = videoSessionManager;
     }
@@ -42,7 +44,7 @@ public class CameraRecorderFactory {
             FrameSettings cameraFrameSettings,
             StreamingSettings cameraStreamingSettings,
             StorageSettings cameraStorageSettings,
-            CameraFrameQueue<SharedFrame> cameraFrameQueue,
+            IPullMessageQueue<SharedMessage<Mat>> cameraFrameQueue,
             IThreadPool threadPool,
             ILogger logger) {
         ValidationSupport.validateRequired("Camera frame settings", cameraFrameSettings);
@@ -79,7 +81,7 @@ public class CameraRecorderFactory {
                 cameraFrameSettings,
                 cameraStreamingSettings);
 
-        return new VideoFileWriter(videoSettings, videoFileBus, videoWriterFactory, videoSessionManager, logger);
+        return new VideoFileWriter(videoSettings, videoFileQueue, videoWriterFactory, videoSessionManager, logger);
     }
 
     private Retry createRetry() {

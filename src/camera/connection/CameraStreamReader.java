@@ -3,12 +3,12 @@ package camera.connection;
 import camera.models.Connection;
 
 import camera.logging.ILogger;
+import camera.messaging.IQueueSubscriber;
 import camera.models.StreamingSettings;
 import camera.retry.Retry;
 import camera.threading.IThreadPool;
 import camera.threading.InLoopTaskExecutor;
 import camera.threading.ThreadServiceType;
-import camera.frame.transport.CameraFrameBus;
 import camera.validation.ValidationSupport;
 import org.opencv.core.Mat;
 import org.opencv.videoio.VideoCapture;
@@ -16,7 +16,7 @@ import org.opencv.videoio.VideoCapture;
 public class CameraStreamReader extends InLoopTaskExecutor {
     private final Connection connection;
     private final StreamingSettings streamingSettings;
-    private final CameraFrameBus cameraFrameBus;
+    private final IQueueSubscriber<Mat> frameSubscriber;
     private final ILogger logger;
 
     private VideoCapture videoCapture;
@@ -24,7 +24,7 @@ public class CameraStreamReader extends InLoopTaskExecutor {
     public CameraStreamReader(
             Connection connection,
             StreamingSettings streamingSettings,
-            CameraFrameBus cameraFrameBus,
+            IQueueSubscriber<Mat> frameSubscriber,
             IThreadPool threadPool,
             ILogger logger,
             Retry retry) {
@@ -32,12 +32,12 @@ public class CameraStreamReader extends InLoopTaskExecutor {
 
         ValidationSupport.validateRequired("Camera connection", connection);
         ValidationSupport.validateRequired("Camera streaming settings", streamingSettings);
-        ValidationSupport.validateRequired("Camera frame bus", cameraFrameBus);
+        ValidationSupport.validateRequired("Frame subscriber", frameSubscriber);
         ValidationSupport.validateRequired("Logger", logger);
 
         this.connection = connection;
         this.streamingSettings = streamingSettings;
-        this.cameraFrameBus = cameraFrameBus;
+        this.frameSubscriber = frameSubscriber;
         this.logger = logger;
     }
 
@@ -65,7 +65,7 @@ public class CameraStreamReader extends InLoopTaskExecutor {
         Mat frame = new Mat();
 
         if (videoCapture.isOpened() && videoCapture.read(frame)) {
-            cameraFrameBus.publish(frame);
+            frameSubscriber.push(frame);
         }
         else {
             frame.release();
